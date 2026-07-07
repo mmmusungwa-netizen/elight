@@ -79,6 +79,45 @@ describe("transcribe route", () => {
     });
   });
 
+  it("uses the OpenAI API key for the default transcription endpoint", async () => {
+    process.env.OPENAI_API_KEY = "openai-token";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ text: "ok" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await POST(makeAudioRequest());
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.openai.com/v1/audio/transcriptions",
+      expect.objectContaining({
+        headers: {
+          Authorization: "Bearer openai-token",
+        },
+      }),
+    );
+  });
+
+  it("does not send the OpenAI API key to a custom transcription endpoint", async () => {
+    process.env.TRANSCRIPTION_API_BASE_URL = "http://funasr.local:8000/v1";
+    process.env.OPENAI_API_KEY = "openai-token-for-other-features";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ text: "ok" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await POST(makeAudioRequest());
+
+    const fetchInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(fetchInit.headers).toEqual({});
+  });
+
   it("keeps requiring an API key for the default OpenAI transcription endpoint", async () => {
     const response = await POST(makeAudioRequest());
 

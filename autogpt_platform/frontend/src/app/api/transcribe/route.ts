@@ -22,7 +22,11 @@ function getTranscriptionModel(): string {
 }
 
 function getTranscriptionApiKey(): string | undefined {
-  return process.env.TRANSCRIPTION_API_KEY || process.env.OPENAI_API_KEY;
+  if (process.env.TRANSCRIPTION_API_KEY) {
+    return process.env.TRANSCRIPTION_API_KEY;
+  }
+
+  return usesDefaultOpenAIEndpoint() ? process.env.OPENAI_API_KEY : undefined;
 }
 
 function usesDefaultOpenAIEndpoint(): boolean {
