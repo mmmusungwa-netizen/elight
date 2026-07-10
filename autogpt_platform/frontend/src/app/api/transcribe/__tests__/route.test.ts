@@ -118,6 +118,27 @@ describe("transcribe route", () => {
     expect(fetchInit.headers).toEqual({});
   });
 
+  it("returns upstream transcription API error messages", async () => {
+    process.env.OPENAI_API_KEY = "openai-token";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ error: { message: "model is unavailable" } }),
+        {
+          status: 503,
+          headers: { "content-type": "application/json" },
+        },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await POST(makeAudioRequest());
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({
+      error: "model is unavailable",
+    });
+  });
+
   it("keeps requiring an API key for the default OpenAI transcription endpoint", async () => {
     const response = await POST(makeAudioRequest());
 
