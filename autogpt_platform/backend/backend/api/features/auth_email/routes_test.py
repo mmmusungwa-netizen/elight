@@ -1,0 +1,105 @@
+import os
+from unittest.mock import MagicMock
+
+import fastapi
+import fastapi.testclient
+import pytest
+from autogpt_libs.auth import config as auth_config
+from autogpt_libs.auth.config import Settings as AuthSettings
+from pytest_mock import MockerFixture
+
+from backend.api.features.auth_email import routes as auth_email_routes
+
+app = fastapi.FastAPI()
+app.include_router(auth_email_routes.auth_email_router, prefix="/api")
+client = fastapi.testclient.TestClient(app, raise_server_exceptions=False)
+
+VALID_BODY = {
+    "type": "reset_password",
+    "to": "user@example.com",
+    "url": "https://platform.agpt.co/reset-password?token=abc",
+}
+
+
+@pytest.fixture
+def send_mock(monkeypatch):
+    """Bypass service-token auth (covered by autogpt_libs service_test) and
+    capture the send forwarded to the notification service."""
+    app.dependency_overrides[auth_email_routes.requires_auth_email_service] = (
+        lambda: None
+    )
+    monkeypatch.setattr(
+        auth_email_routes.settings.config,
+        "frontend_base_url",
+        "https://platform.agpt.co",
+    )
+    mock = MagicMock()
+    monkeypatch.setattr(
+        auth_email_routes,
+        "get_notification_manager_client",
+        lambda: MagicMock(send_transactional_email=mock),
+    )
+    yield mock
+    app.dependency_overrides.clear()
+
+
+def _post(body=None):
+    return client.post("/api/auth-email/send", json=body or VALID_BODY)
+
+
+def test_valid_request_sends_and_returns_204(send_mock):
+    res = _post()
+    assert res.status_code == 204
+    send_mock.assert_called_once()
+    to, subject, body = send_mock.call_args.args
+    assert to == "user@example.com"
+    assert "Reset your AutoGPT Platform password" == subject
+    assert VALID_BODY["url"] in body
+
+
+def test_rejects_link_on_untrusted_host(send_mock):
+    res = _post({**VALID_BODY, "url": "https://evil.example.com/reset"})
+    assert res.status_code == 400
+    send_mock.assert_not_called()
+
+
+def test_rejects_non_https_link(send_mock):
+    res = _post({**VALID_BODY, "url": "http://platform.agpt.co/reset"})
+    assert res.status_code == 400
+    send_mock.assert_not_called()
+
+
+def test_allows_vercel_preview_link(send_mock):
+    res = _post(
+        {**VALID_BODY, "url": "https://autogpt-pr-13330.vercel.app/reset-password"}
+    )
+    assert res.status_code == 204
+    send_mock.assert_called_once()
+
+
+def test_rejects_unknown_type(send_mock):
+    res = _post({**VALID_BODY, "type": "spam_blast"})
+    assert res.status_code == 422  # pydantic Literal rejection
+    send_mock.assert_not_called()
+
+
+def test_unauthenticated_request_is_401(mocker: MockerFixture, monkeypatch):
+    """Without a frontend service token the route must refuse — proves the
+    Security dependency is actually wired to the endpoint."""
+    mocker.patch.dict(
+        os.environ,
+        {"JWT_JWKS_URL": "http://localhost:3000/api/auth/jwks"},
+        clear=False,
+    )
+    mocker.patch.object(auth_config, "_settings", AuthSettings())
+    send = MagicMock()
+    monkeypatch.setattr(
+        auth_email_routes,
+        "get_notification_manager_client",
+        lambda: MagicMock(send_transactional_email=send),
+    )
+
+    res = _post()
+
+    assert res.status_code == 401
+    send.assert_not_called()

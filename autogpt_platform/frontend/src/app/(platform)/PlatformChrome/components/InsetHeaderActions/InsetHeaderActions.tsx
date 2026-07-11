@@ -6,12 +6,12 @@ import { AccountMenu } from "@/components/layout/Navbar/components/AccountMenu/A
 import { AgentActivityDropdown } from "@/components/layout/Navbar/components/AgentActivityDropdown/AgentActivityDropdown";
 import { Wallet } from "@/components/layout/Navbar/components/Wallet/Wallet";
 import { getAccountMenuItems } from "@/components/layout/Navbar/helpers";
+import { useAuth } from "@/lib/auth/hooks/useAuth";
 import { isLogoutInProgress } from "@/lib/autogpt-server-api/helpers";
-import { useSupabase } from "@/lib/supabase/hooks/useSupabase";
 import { UsageIndicator } from "@/app/(platform)/PlatformChrome/components/UsageIndicator/UsageIndicator";
 
 export function InsetHeaderActions() {
-  const { user, isLoggedIn, isUserLoading } = useSupabase();
+  const { user, isLoggedIn, isUserLoading } = useAuth();
   const logoutInProgress = isLogoutInProgress();
   const dynamicMenuItems = getAccountMenuItems(user?.role);
 

@@ -6,9 +6,9 @@ import { server } from "@/mocks/mock-server";
 
 import { InsetHeaderActions } from "../InsetHeaderActions";
 
-const mockUseSupabase = vi.fn();
-vi.mock("@/lib/supabase/hooks/useSupabase", () => ({
-  useSupabase: () => mockUseSupabase(),
+const mockUseAuth = vi.fn();
+vi.mock("@/lib/auth/hooks/useAuth", () => ({
+  useAuth: () => mockUseAuth(),
 }));
 
 vi.mock(
@@ -50,7 +50,7 @@ afterEach(() => {
 
 describe("InsetHeaderActions", () => {
   it("renders nothing when the viewer is logged out", () => {
-    mockUseSupabase.mockReturnValue({
+    mockUseAuth.mockReturnValue({
       user: null,
       isLoggedIn: false,
       isUserLoading: false,
@@ -60,7 +60,7 @@ describe("InsetHeaderActions", () => {
   });
 
   it("renders the header actions for a logged-in user", async () => {
-    mockUseSupabase.mockReturnValue({
+    mockUseAuth.mockReturnValue({
       user: { id: "u1", email: "alice@example.com", role: "user" },
       isLoggedIn: true,
       isUserLoading: false,
