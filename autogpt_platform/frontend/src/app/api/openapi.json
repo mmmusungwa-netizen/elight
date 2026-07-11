@@ -5559,6 +5559,17 @@
             "in": "path",
             "required": true,
             "schema": { "type": "string", "title": "Graph Id" }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [{ "type": "string" }, { "type": "null" }],
+              "description": "Team to save the new version under. Must be a team in your org that you are an active member of. Omit to keep the agent's current team.",
+              "title": "Team Id"
+            },
+            "description": "Team to save the new version under. Must be a team in your org that you are an active member of. Omit to keep the agent's current team."
           }
         ],
         "requestBody": {
@@ -6826,7 +6837,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/InvitationResponse"
+                    "$ref": "#/components/schemas/UserInvitationResponse"
                   },
                   "type": "array",
                   "title": "Response Getv2List Pending Invitations For Current User"
@@ -9358,6 +9369,68 @@
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/OrgMemberResponse" }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/HTTP401NotAuthenticatedError"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPValidationError" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{org_id}/spend": {
+      "get": {
+        "tags": ["v2", "orgs", "orgs"],
+        "summary": "Per-team spend breakdown",
+        "description": "Credits spent by the org, grouped by the team each debit was attributed to.\n\nRequires org-level MANAGE_BILLING (owner or billing_manager). Usage with no\nteam attribution — org-home spend and legacy personal-org migrations — is\nreported in a single bucket with ``team_id = null``.",
+        "operationId": "getV2Per-team spend breakdown",
+        "security": [{ "HTTPBearerJWT": [] }],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "title": "Org Id" }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                { "type": "string", "format": "date-time" },
+                { "type": "null" }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                { "type": "string", "format": "date-time" },
+                { "type": "null" }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgSpendResponse" }
               }
             }
           },
@@ -15111,6 +15184,11 @@
           "description": {
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Description"
+          },
+          "team_id": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Team Id",
+            "description": "Restrict the key to a single team: it may only access that team's resources. Must be a team in the caller's org that the caller is an active member of. Omit for an org-wide key."
           }
         },
         "type": "object",
@@ -15149,6 +15227,11 @@
               { "type": "null" }
             ],
             "title": "Source"
+          },
+          "team_id": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Team Id",
+            "description": "Team to create the agent under. Must be a team in the caller's org that the caller is an active member of. Omit for org-home."
           }
         },
         "type": "object",
@@ -19288,6 +19371,18 @@
         ],
         "title": "OrgResponse"
       },
+      "OrgSpendResponse": {
+        "properties": {
+          "teams": {
+            "items": { "$ref": "#/components/schemas/TeamSpendBucket" },
+            "type": "array",
+            "title": "Teams"
+          }
+        },
+        "type": "object",
+        "required": ["teams"],
+        "title": "OrgSpendResponse"
+      },
       "OrphanedScheduleDetail": {
         "properties": {
           "schedule_id": { "type": "string", "title": "Schedule Id" },
@@ -20930,6 +21025,11 @@
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Timezone",
             "description": "User's timezone for scheduling (e.g., 'America/New_York'). If not provided, will use user's saved timezone or UTC."
+          },
+          "team_id": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Team Id",
+            "description": "Team to create the schedule under. Must be a team in the caller's org that the caller is an active member of. Omit to inherit the scheduled agent's team."
           }
         },
         "type": "object",
@@ -22643,6 +22743,7 @@
           "join_policy": { "type": "string", "title": "Join Policy" },
           "org_id": { "type": "string", "title": "Org Id" },
           "member_count": { "type": "integer", "title": "Member Count" },
+          "is_member": { "type": "boolean", "title": "Is Member" },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -22659,9 +22760,35 @@
           "join_policy",
           "org_id",
           "member_count",
+          "is_member",
           "created_at"
         ],
         "title": "TeamResponse"
+      },
+      "TeamSpendBucket": {
+        "properties": {
+          "team_id": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Team Id"
+          },
+          "team_name": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Team Name"
+          },
+          "total_spent": { "type": "integer", "title": "Total Spent" },
+          "transaction_count": {
+            "type": "integer",
+            "title": "Transaction Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team_id",
+          "team_name",
+          "total_spent",
+          "transaction_count"
+        ],
+        "title": "TeamSpendBucket"
       },
       "TimezoneResponse": {
         "properties": {
@@ -24541,6 +24668,44 @@
         "required": ["history", "pagination"],
         "title": "UserHistoryResponse",
         "description": "Response model for listings with version history"
+      },
+      "UserInvitationResponse": {
+        "properties": {
+          "id": { "type": "string", "title": "Id" },
+          "token": { "type": "string", "title": "Token" },
+          "org_id": { "type": "string", "title": "Org Id" },
+          "org_name": { "type": "string", "title": "Org Name" },
+          "org_slug": { "type": "string", "title": "Org Slug" },
+          "is_admin": { "type": "boolean", "title": "Is Admin" },
+          "is_billing_manager": {
+            "type": "boolean",
+            "title": "Is Billing Manager"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "token",
+          "org_id",
+          "org_name",
+          "org_slug",
+          "is_admin",
+          "is_billing_manager",
+          "expires_at",
+          "created_at"
+        ],
+        "title": "UserInvitationResponse",
+        "description": "Invitation as seen by the INVITEE (GET /invitations/pending).\n\nIncludes the accept/decline token — safe here because the list is\nfiltered to the caller's own email — and the inviting org's display\ninfo, without which the invitee can't tell who is inviting them."
       },
       "UserOnboarding": {
         "properties": {
